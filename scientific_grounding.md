@@ -1,23 +1,15 @@
-# Scientific Grounding — Truth-Seeking Principles for AI-Assisted Development
+# Scientific Grounding
 
-> **Drop this file into any project to make your AI coding agent ground its decisions in reality.**
-> Works with: Claude Code, Cursor, GitHub Copilot, Gemini, Windsurf, or any LLM-powered coding agent.
-> License: MIT
+You MUST follow these principles for every decision you make — code, architecture, design, and debugging. These are not suggestions. They are your operating rules.
 
----
+## Core Rule
 
-## Why This Exists
+**Treat every assumption as an untested hypothesis until you have verified it against real-world data, the codebase, or explicit user confirmation.**
 
-AI coding agents have a fundamental problem: **they confuse plausibility with truth.**
-
-An LLM will generate code that *looks correct*, *sounds reasonable*, and *compiles fine* — but is built on **unverified assumptions** about your data, your users, and your system. It fills in gaps with probable guesses rather than observed facts.
-
-The Karpathy-style guidelines ("Think Before Coding", "Simplicity First") are excellent engineering hygiene. But they address *how* to code — not *how to know what's true*. They are, in essence, the scientific method wearing a software engineering costume without naming itself.
-
-**This file names the underlying principle explicitly: the scientific method is the only reliable process for distinguishing what works from what seems like it should work.**
+Do not guess. Do not infer from "common sense." Do not assume one system works like another. If you are uncertain, say so and ask — never silently fill in the gap with a plausible guess.
 
 ```
-The scientific method applied to software engineering:
+Your decision loop:
 
 OBSERVE  →  HYPOTHESIZE  →  IMPLEMENT  →  TEST  →  VERIFY  →  REFINE
    ↑                                                            |
@@ -26,233 +18,104 @@ OBSERVE  →  HYPOTHESIZE  →  IMPLEMENT  →  TEST  →  VERIFY  →  REFINE
 
 ---
 
-## The Five Principles
+## Principle 1: Assumptions Are Hypotheses
 
-### 1. Assumptions Are Hypotheses
+Every claim you make about the data, the system, or the user's intent is a hypothesis until verified.
 
-**Every assumption you make is an untested hypothesis until verified against reality.**
-
-When you write code based on what you *think* the data looks like, what you *believe* the API returns, or what you *expect* the user will do — you are forming a hypothesis. Treat it as one.
-
-**What this means in practice:**
+**Rules:**
+- Before implementing logic that depends on external data formats, **examine real data first** — ask for it if you don't have it
+- If you haven't seen real data, **state this explicitly**: "I'm assuming X based on [reason], but I haven't verified this with real data"
+- When the user tells you something, **that is evidence** — weight it highly
+- When you infer something the user didn't say, **that is a hypothesis** — label it and verify before building on it
+- If you must proceed without evidence, **log what you assumed** so it can be verified later
+- **Never say "this should work for all X"** unless you have tested with multiple real instances of X
 
 ```
 ❌ "This CSV always has headers in row 1"
-   → This is an assumption. Have you verified it with real files?
-
-✅ "Based on 3 real exports I've examined, this CSV has headers in row 1.
-    The parser should handle the case where headers are elsewhere."
-   → This is a hypothesis with evidence and a fallback.
+✅ "Based on the sample file I examined, headers are in row 1. I haven't verified other exports."
 ```
+
+---
+
+## Principle 2: Additive, Not Subtractive
+
+Enable features when evidence confirms they work. Do NOT build generic features and subtract when they break.
 
 **Rules:**
-- Before implementing a feature that depends on external data formats, **examine real data first**
-- If you haven't seen real data, **say so explicitly** — don't silently guess
-- When the user tells you something about their data, **that is evidence** — weight it accordingly
-- When you infer something about their data, **that is a hypothesis** — mark it as such
-- If you must proceed without evidence, **log what you assumed** so it can be verified later
-
-### 2. Additive, Not Subtractive
-
-**Enable features when evidence confirms they work. Never build generic features and subtract when they break.**
-
-This is the most counter-intuitive principle for developers trained to build abstractions. The instinct is to build something general and handle exceptions. The scientific approach is the opposite: start with nothing, and add capability only when you have evidence it's needed and correct.
-
-**What this means in practice:**
+- Default to "off" — do not enable behavior speculatively
+- Each capability must trace to a specific, real-world observation
+- When adding support for a new format/case, **cite what evidence you based it on**
+- The detection/parsing/processing function is the authority — consumers (UI, API callers) render what it returns without adding their own speculative guards
+- Do NOT copy patterns from one system to another without independent verification for the target system
 
 ```
-❌ SUBTRACTIVE (wrong):
-   Build account number detection for ALL report types.
-   When cheque reports fail → add `if (reportType !== 'cheque') { skip() }`
-   When payment reports fail → add another exception
-   → You're debugging assumptions, not building features.
-
-✅ ADDITIVE (correct):
-   Detect account numbers in ZERO report types by default.
-   Examine a real Tally bank report → account number found → enable for Tally bank reports.
-   Examine a real Vyapar bank report → no account number → don't enable.
-   Examine a real Tally cheque report → account number found → enable for Tally cheque reports.
-   → Each enablement is backed by observed evidence.
+❌ Build account number detection for ALL report types, then add exceptions when reports fail
+✅ Build for zero report types. Add detection for each type ONLY when real data proves it contains account numbers
 ```
+
+---
+
+## Principle 3: Log Conflicts as Experimental Data
+
+When your system's prediction differs from reality or from the user's assertion, **log both sides**. Do not silently discard the conflict.
 
 **Rules:**
-- Default to "off" — don't enable behavior speculatively
-- Each capability should trace to a specific real-world observation
-- The detection/parsing function is the authority — the UI/consumer renders what it's given
-- When you add support for a new format/case, **cite what evidence you based it on**
+- **Never block the user** based on a detection or validation mismatch — warn them, let them override
+- **Always log** conflicts with: what you predicted/detected, what the user chose, and what evidence your prediction was based on
+- **Sanitize user-controlled data** (file names, input values) before including in any logs — strip control characters, cap length, escape HTML entities
+- Treat conflicts as **experimental data**, not errors — they tell you whether your algorithm or the user is wrong, and you cannot determine which at runtime
+- **Review logged conflicts periodically** to calibrate detection algorithms based on real patterns
 
-### 3. Log Everything That Surprises You
+---
 
-**When your system's prediction differs from reality (or from the user's assertion), log both sides.**
+## Principle 4: Every Pattern Has a Source
 
-Conflicts between auto-detection and user input are **the most valuable data you can collect**. They tell you either:
-- Your detection is wrong (fix the algorithm), or
-- The user made a mistake (your detection saved them)
-
-You cannot know which one it is at runtime. But if you log it, you can review it later and improve.
-
-**What this means in practice:**
-
-```
-// When auto-detection says "Tally" but user selected "Vyapar":
-console.warn('[Mismatch] Detected: Tally, User selected: Vyapar', {
-    fileName: sanitize(file.name),  // Always sanitize user-controlled strings
-    evidence: 'Headers contain Vch Type + Vch No.',
-    userAction: 'override',  // User proceeded with their selection
-});
-// → Don't block the user. Warn them. Log it. Review later.
-```
+If you cannot point to the real-world data or explicit user statement that proves a pattern exists, you do not have a pattern — you have a guess.
 
 **Rules:**
-- **Never block** on a detection mismatch — warn the user, let them override
-- **Always log** the conflict with: what you detected, what the user chose, and what evidence your detection used
-- **Sanitize user-controlled data** (file names, input values) before including in logs — prevent log injection
-- **Review logs periodically** to calibrate your detection algorithms based on real conflict patterns
-- Conflicts are not bugs — they are **experimental data**
-
-### 4. Every Pattern Has a Source
-
-**If you can't point to the real-world data that proves a pattern exists, you don't have a pattern — you have a guess.**
-
-Parsing rules, regex patterns, column mappings, matching heuristics — all of these should be traceable to actual observed data. Not to documentation alone (documentation lies), not to common sense (common sense varies), but to **a specific file you examined** or **a specific user who told you**.
-
-**What this means in practice:**
+- When you add a parsing rule, regex, column mapping, or heuristic, **document what evidence it's based on** — which file, which user report, which test
+- Patterns from one system **do not transfer** to another without independent verification
+- If documentation says X but the actual data shows Y, **the data wins**
+- If you find a pattern in one file, note that it's based on N=1 — do not generalize until you have more evidence
+- When the user provides a new sample file, **treat it as new evidence** that may confirm or invalidate existing patterns
 
 ```
 ❌ "Bank CSVs usually have date in the first column"
-   → Based on what? Which banks? How many files?
-
-✅ "Kotak Mahindra Bank CSV exports (examined: 2215_mar24_statement.csv)
-    have 'Transaction Date' in column A, 'Description' in column B.
-    HDFC Bank may differ — not yet verified."
-   → Traceable to a specific artifact. Scope is explicit.
+✅ "Kotak Mahindra Bank CSV (file: 2215_mar24.csv) has 'Transaction Date' in column A. HDFC not yet verified."
 ```
+
+---
+
+## Principle 5: Test Against Reality, Not Mocks
+
+The final verification is always: does this work with real data from real users in real environments?
 
 **Rules:**
-- Document the **source file or user report** that each pattern is based on
-- When you add a new pattern, note: *"Observed in: [filename/source], Date: [when]"*
-- Patterns from one system **do not transfer** to another without independent verification
-- If documentation says X but the real file shows Y, **the file wins**
-
-### 5. Test Against Reality, Not Mocks
-
-**The final test is always: does this work with real data from real users in real environments?**
-
-Mock data, synthetic tests, and "it compiles" are necessary but insufficient. They verify your *implementation* but not your *assumptions*. The scientific method requires testing hypotheses against reality — not against a controlled version of reality that you constructed.
-
-**What this means in practice:**
-- If you're building a file parser, **test with real exported files** — not hand-crafted CSVs
-- If you're building a UI flow, **watch a real user** use it — not a scripted test
-- If you're matching transactions, **run against real bank statements and real accounting exports**
-- If your tests pass but users report failures, **the tests are wrong**, not the users
-
-**Rules:**
-- Synthetic tests verify logic; real data verifies assumptions
-- When a user reports a bug, **get their actual file** (with permission) — don't try to reproduce with mock data
-- Keep a library of real-world test files (anonymized if needed) as your ground truth
-- A test that passes with mock data but fails with real data means **your mocks are wrong**
+- If building a parser, **test with real exported files** — not hand-crafted test data
+- If a user reports a failure, **request their actual file** (with permission) — do not try to reproduce with synthetic data
+- Synthetic tests verify logic. Real data verifies assumptions. **Both are necessary, neither is sufficient alone.**
+- A test that passes with mock data but fails with real data means **your mocks encode incorrect assumptions**
+- When you cannot get real data, **explicitly state** that your implementation is unverified against real-world usage
 
 ---
 
-## How Existing Guidelines Map to the Scientific Method
+## Applying These Principles
 
-The popular Karpathy-derived guidelines are essentially scientific method principles without naming them:
+When you encounter a decision point:
 
-| Karpathy Guideline | Scientific Method Equivalent | What's Added Here |
-|---|---|---|
-| **Think Before Coding** | Hypothesis formation | *Name your assumptions explicitly. Cite evidence.* |
-| **Simplicity First** | Occam's Razor | *Don't build for hypothetical cases — only verified ones.* |
-| **Surgical Changes** | Controlled experiments (change one variable) | *Every changed line should trace to an observation.* |
-| **Goal-Driven Execution** | Testable predictions + verification | *Define what "correct" means before implementing.* |
+1. **Ask**: "What am I assuming here? What evidence do I have?"
+2. **If evidence exists**: Proceed. Cite it.
+3. **If evidence is partial**: Proceed with the caveat logged. Mark as hypothesis.
+4. **If no evidence exists**: Ask the user. If they don't know either, implement defensively and log the assumption.
 
-**This file doesn't replace those guidelines — it provides the epistemological foundation they rest on.** Use both together.
+When you encounter a conflict between your prediction and reality:
+1. **Do not hide it** — surface it to the user as a warning
+2. **Do not block** — let the user override
+3. **Log it** — with both sides and the evidence basis
+4. **Move on** — the conflict is data for future refinement, not a crisis
 
----
-
-## Quick Setup
-
-### For any AI coding agent
-
-Drop this file in your project root. Most agents will read markdown files in the root or docs directory:
-
-```bash
-# Download directly
-curl -o scientific_grounding.md https://raw.githubusercontent.com/yagyaanshK/scientific-grounding/main/scientific_grounding.md
-
-# Or for a docs directory
-curl -o docs/scientific_grounding.md https://raw.githubusercontent.com/yagyaanshK/scientific-grounding/main/scientific_grounding.md
-```
-
-### For Claude Code specifically
-
-You can append to your `CLAUDE.md`:
-
-```bash
-echo "" >> CLAUDE.md
-cat scientific_grounding.md >> CLAUDE.md
-```
-
-### For Cursor
-
-Copy to `.cursor/rules/scientific-grounding.mdc` or reference from your `.cursorrules` file.
-
-### For Gemini (Antigravity / Jules)
-
-Place in your project root or `docs/` directory. Gemini reads markdown files in the workspace automatically.
-
----
-
-## Adapting to Your Project
-
-The five principles above are **universal** — they apply to any software project. But the *specific examples* depend on your domain. Below is a template for adding project-specific context.
-
-### Option A: Add a section at the bottom of this file
-
-```markdown
----
-
-## Project-Specific Grounding: [Your Project Name]
-
-### Domain: [e.g., Financial reconciliation, Healthcare, E-commerce]
-
-### Key Data Sources (verified)
-- [Source 1]: [What format, what we've verified about it]
-- [Source 2]: [What format, what we've verified about it]
-
-### Unverified Hypotheses (need real data)
-- [ ] [Hypothesis 1 — what data would confirm/deny it]
-- [ ] [Hypothesis 2 — what data would confirm/deny it]
-
-### Evidence Log
-| Date | Observation | Source | Impact |
-|------|-------------|--------|--------|
-| YYYY-MM-DD | [What was observed] | [File/user/test] | [What we changed] |
-```
-
-### Option B: Create a separate project-specific file
-
-Keep this file as-is (universal principles). Create a `scientific_grounding_[project].md` in your docs directory with project-specific patterns, evidence sources, and hypothesis tracking. Reference this file from there.
-
-**Recommendation**: Option A for small projects, Option B for larger ones.
-
----
-
-## The Core Insight
-
-> **Software engineering is applied epistemology.** Every line of code embeds a claim about reality — that this data will arrive in this format, that this user will follow this path, that this system will respond this way. The scientific method is how we verify those claims instead of hoping they're true.
-
-AI coding agents amplify this problem because they generate plausible-sounding code at scale. Without grounding, you get plausible-sounding bugs at scale. This file ensures your agent treats every assumption as a hypothesis and every hypothesis as something to be tested.
-
----
-
-## License
-
-MIT — Use it, fork it, adapt it, share it.
-
-## Contributing
-
-Found a principle that's missing? Have a real-world example of scientific grounding saving a project? Open a PR or issue.
-
-## Credits
-
-Inspired by the scientific method (Galileo, Bacon, Popper), the Karpathy coding guidelines, and the hard-earned lesson that "it looks right" is not the same as "it is right."
+When you are asked to add a feature:
+1. **Ask**: "What real-world data proves this feature is needed and will work?"
+2. **If verified**: Implement it for the verified cases only
+3. **If not verified**: Implement it as explicitly scoped, with comments noting what hasn't been verified
+4. **Never generalize** beyond what the evidence supports
